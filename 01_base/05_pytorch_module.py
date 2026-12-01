@@ -66,11 +66,18 @@ def save_and_load_file():
     model = MyModel()
     # state_dict()方法返回一个字典，包含了字符串到模型参数的映射
     torch.save(model.state_dict(), "model_para.data")
-
     # 创建一个新的模型实例
     new_model = MyModel()
     # 加载保存的模型参数
     new_model.load_state_dict(torch.load("model_para.data"))
+
+    # 保存计算图，PyTorch 2.x 的新式导出
+    ep = torch.export.export(model,
+        "model.pt", example_inputs=torch.randn(1, 20))
+    torch.save(ep, "model.pt2")
+    # 读取计算图
+    loaded_ep = torch.export.load("model.pt2")
+    print("Loaded exported model:", loaded_ep)
 
 if __name__ == "__main__":
     forward_pass()
