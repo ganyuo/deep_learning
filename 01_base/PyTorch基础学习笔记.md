@@ -10,7 +10,7 @@ draft: false
 comment: true
 ---
 
-> 本机环境：Miniconda 24.9.2 + 虚拟环境 `python39`（Python 3.9.20）+ `torch 2.8.0+cu128` + `pandas`
+> 笔记环境：Miniconda + 独立 conda 虚拟环境（Python 3.13）+ PyTorch + pandas；文中示例不依赖 GPU，在 CPU 上即可复现
 > 参考主线：《动手学深度学习》(d2l) 第 2 章「预备知识」
 
 | 章节 | 内容 |
@@ -142,8 +142,8 @@ conda config --set show_channel_urls yes
 ## 2.3 创建虚拟环境
 
 ```bash
-# 创建名为 dl 的环境，指定 Python 3.11（版本按需改，3.9~3.12 都稳妥）
-conda create -n dl python=3.11 -y
+# 创建名为 dl 的环境，指定 Python 3.13（3.10~3.13 都比较稳，再老的版本新轮子可能不支持）
+conda create -n dl python=3.13 -y
 
 # 激活（每次新开终端都要激活一次）
 conda activate dl
@@ -151,12 +151,6 @@ conda activate dl
 # 确认用的是环境里的解释器，而不是系统的
 which python        # Windows: where python
 python -V
-```
-
-本机实际用的是 Python 3.9 的环境，名字叫 `python39`：
-
-```text
-python39  *  /home/ganyuo/programs/miniconda3/envs/python39
 ```
 
 常用 conda 命令：
@@ -175,7 +169,8 @@ python39  *  /home/ganyuo/programs/miniconda3/envs/python39
 
 先确定要 **CPU 版**还是 **GPU 版**：
 
-- 有 NVIDIA 显卡且装好了驱动（`nvidia-smi` 能正常输出）→ GPU 版；
+- 有 NVIDIA 显卡且装好了驱动（`nvidia-smi` 能正常输出）→ GPU 版（CUDA）；
+- 有 AMD 显卡 → GPU 版走 ROCm，见本节末尾「AMD 显卡（ROCm）」；
 - 没有显卡 / 只是学语法（本笔记的示例全在 CPU 上跑）→ CPU 版，体积小、装得快。
 
 官方命令生成器：https://pytorch.org/get-started/locally/ 。下面是常用写法：
@@ -203,24 +198,96 @@ pip install pandas
 - 尽量别在同一个环境里反复 conda / pip 混装同一个包，容易版本打架；二进制依赖优先 conda，其余用 pip；
 - GPU 版轮子体积很大（几个 GB），国内直连 `download.pytorch.org` 可能很慢，可以换用镜像或先下 wheel 再本地安装。
 
+### AMD 显卡（ROCm）
+
+AMD 显卡在 PyTorch 里走 **ROCm** 而不是 CUDA，命令和 NVIDIA 完全不同。动手前先确认两件事：
+
+1. **显卡在不在支持列表里**：查 [ROCm 兼容矩阵](https://rocm.docs.amd.com/en/latest/compatibility/compatibility-matrix.html)，认准型号旁标注的 `gfx` 编号（如 `gfx1100`、`gfx1151`、`gfx1152`）；
+2. **系统在不在支持列表里**：ROCm 官方只认证少数 Linux 发行版（目前是 Ubuntu 的特定版本）和较新的 Windows，其它发行版要么用下面的 pip 方案，要么容器化。
+
+**路线一：pip 自包含轮子（推荐，不动系统）**
+
+AMD 的 TheRock 项目按 GPU 架构打包了一套索引，ROCm 运行库和 PyTorch 一起装进虚拟环境的 `site-packages`，不碰 `/opt/rocm`，也不需要 root 权限装任何系统包：
+
+```bash
+# 先看索引里实际有哪些版本（不加 --pre 只会显示「稳定版」，看不到 nightly）
+pip index versions torch --pre --index-url https://rocm.nightlies.amd.com/whl-multi-arch/
+pip index versions torchvision --pre --index-url https://rocm.nightlies.amd.com/whl-multi-arch/
+
+# 安装：gfx 编号和版本号按上面的结果替换，torch 与 torchvision 必须成对
+pip install --index-url https://rocm.nightlies.amd.com/whl-multi-arch/ \
+    "torch[device-gfx1152]==2.14.0+rocm10.1.0a20260822" \
+    "torchvision==0.29.0a0+rocm10.1.0a20260822"
+```
+
+四个要点：
+
+- **`[device-gfxXXXX]` 不能省**。这是「一套轮子通吃所有架构」的构建方式，具体型号的 kernel 单独发包，缺了它运行时会报 `HIP error: no kernel image is available`；
+- **版本必须写死**。索引里混着不同 ROCm 世代的轮子，而 `+` 后面的 local 版本是按字符串逐段比较的，`rocm7` 会排在 `rocm10` 前面，不 pin 版本很可能装到旧 ROCm 上，而旧版本不含较新核显的 kernel；
+- **torch 和 torchvision 要成对**。torchvision 的轮子只声明 `Requires-Dist: torch`，不锁版本，pip 不会拦跨代组合，但 import 时会因为 C++ 符号不匹配报 `undefined symbol`。对应关系：torch 2.13 ↔ torchvision 0.28，2.14 ↔ 0.29，2.15 ↔ 0.30；
+- **只给这一个索引**，不要加 `--extra-index-url pypi.org`。否则 PyPI 上的正式版会被判定为更高版本，pip 会给你装一个 CPU 版 torch，把 GPU 版顶掉。
+
+这是 nightly 渠道，包体积较大（解包后数 GB），且旧日期会被清理，遇到 404 就去掉版本号重装最新。
+
+**另外两种方式（了解即可）**
+
+- **发行版仓库**：Ubuntu 按 AMD 官方文档装好 ROCm 后，用与 ROCm 版本匹配的 PyTorch 轮子；Arch 系可以直接 `pacman -S python-pytorch-rocm`。这类包的 Python 版本由发行版决定，和 conda 环境混用时要留意 ABI 是否匹配。
+- **Windows**：ROCm 在 Windows 上的支持范围比 Linux 窄得多，以 [官方文档](https://rocm.docs.amd.com/projects/radeon-ryzen/en/latest/) 为准；装不上可以退回微软的 DirectML 后端，`pip install torch-directml` 后把张量 `.to(torch_directml.device())` 即可训练，代价是锁定旧版 torch（目前 2.4.x）且部分算子会回退 CPU。
+
+**安装后验证**
+
+ROCm 构建里 `torch.cuda` 就是 HIP 的别名，判断方式和 NVIDIA 一样：
+
+```python
+import torch
+
+print(torch.__version__)                 # 如 2.14.0+rocm10.1.0a20260822
+print(torch.version.rocm)                # ROCm 版本，如 10.1.0
+print(torch.version.cuda)                # 应为 None，说明不是 CUDA 构建
+print(torch.cuda.is_available())
+
+if torch.cuda.is_available():
+    p = torch.cuda.get_device_properties(0)
+    print(p.name, p.gcnArchName)         # 型号 + gfx 编号，要和兼容矩阵一致
+    x = torch.randn(2048, 2048, device="cuda")
+    print(float((x @ x).sum()))
+```
+
+| 输出 | 含义 |
+| --- | --- |
+| `torch.version.rocm` 有值 | 装的是 ROCm 构建 |
+| `torch.version.cuda` 为 `None` | 正常，ROCm 构建本来就没有 CUDA |
+| `gcnArchName` 与硬件一致 | kernel 支持到位 |
+| `cuda` 为 `False` | 驱动、权限或 ROCm 版本不匹配 |
+
+**几个容易踩的坑**
+
+- `torch.version.hip` 返回的是 **HIP 运行时版本号**（形如 `7.16.26332`），不是 ROCm 发行版本；要查 ROCm 版本看 `torch.version.rocm`。
+- 别把 `HSA_OVERRIDE_GFX_VERSION` 当「兼容开关」。它的作用是让运行时按别的架构加载 kernel，指令集不一致时结果是算错或崩溃，只在确认是同一架构的子型号时才用。
+- Linux 下访问 GPU 需要用户属于 `render`、`video` 组（`/dev/kfd`、`/dev/dri/renderD*` 的权限），加组后要重新登录才生效。
+- 核显（APU）没有独立显存，和系统内存共用，`total_memory` 只是可用额度，训练时 `batch_size` 要给系统留余量。
+- NPU 不参与 PyTorch 训练，别指望把 CPU + GPU + NPU 的算力叠加。
+- 显卡不在支持列表里的话（部分老卡和专业卡），最实际的选择是 CPU 版或租云 GPU——ROCm 对不支持的硬件没有通用兼容模式。
+
 ## 2.5 验证安装并运行示例
 
 ```bash
 python -c "import torch; print(torch.__version__); print(torch.version.cuda); print(torch.cuda.is_available())"
 ```
 
-本机输出：
+输出示例：
 
 ```text
 2.8.0+cu128
 12.8
-False
+True
 ```
 
 解读：
 
-- `2.8.0+cu128` 表示装的是**带 CUDA 12.8 的 GPU 版**；
-- `torch.cuda.is_available() == False` 表示**当前用不了 GPU**——因为本机 `nvidia-smi` 报错（驱动没装好或没运行），不是 PyTorch 的问题。这时所有计算自动回退到 CPU（本机 16 核），学习阶段完全够用；
+- `2.8.0+cu128` 表示装的是**带 CUDA 12.8 的 GPU 版**，`cu` 后面的数字就是编译时用的 CUDA 版本；
+- `torch.version.cuda` 打印 `12.8`，与版本号里的 `cu128` 对应；
+- `torch.cuda.is_available() == True` 表示 **GPU 可用**，后面把张量或模型 `.to("cuda")` 就会真正跑在显卡上；如果这里是 `False`，常见原因是驱动没装好（`nvidia-smi` 报错）、装成了 CPU 版，或者机器上本来就没有可用 GPU——这时计算会自动回退到 CPU，学习阶段也够用；
 - 若 `torch.version.cuda` 打印 `None`，说明装成了纯 CPU 版。
 
 最后做一次「冒烟测试」，确认张量运算和自动求导都正常：
@@ -236,7 +303,7 @@ print(x.grad)          # tensor([0., 2., 4., 6.])
 
 能打印出 `tensor([0., 2., 4., 6.])`，就说明环境装好了。把这段存成 `test.py` 用 `python test.py` 运行，或者直接在终端里粘贴执行都可以。
 
-用 VS Code 的话，按 `Ctrl+Shift+P` → `Python: Select Interpreter`，选中刚创建好的 conda 环境（如 `dl` 或 `python39`），之后点右上角的运行按钮即可。
+用 VS Code 的话，按 `Ctrl+Shift+P` → `Python: Select Interpreter`，选中刚创建好的 conda 环境（如 `dl`），之后点右上角的运行按钮即可。
 
 ## 2.6 常见问题
 

@@ -5,7 +5,8 @@ import torch
 import torchvision
 from torch.utils import data
 from torchvision import transforms
-from d2l import torch as d2l
+import matplotlib.pyplot as plt
+
 
 def get_fashion_mnist_labels(labels):
     """返回Fashion-MNIST数据集的文本标签。"""
@@ -16,7 +17,7 @@ def get_fashion_mnist_labels(labels):
 def show_images(imgs, num_rows, num_cols, titles=None, scale=1.5):
     """绘制图像列表。"""
     figsize = (num_cols * scale, num_rows * scale)
-    _, axes = d2l.plt.subplots(num_rows, num_cols, figsize=figsize)
+    _, axes = plt.subplots(num_rows, num_cols, figsize=figsize)
     axes = axes.flatten()
     for i, (ax, img) in enumerate(zip(axes, imgs)):
         if torch.is_tensor(img):
@@ -73,6 +74,7 @@ def main():
     # # 显示图像
     # x, y = next(iter(data.DataLoader(mnist_train, batch_size=18)))
     # show_images(x.reshape(18, 28, 28), 2, 9, titles=get_fashion_mnist_labels(y))
+    # plt.show()
 
     # # 测试加载数据时间
     # timer = d2l.Timer()

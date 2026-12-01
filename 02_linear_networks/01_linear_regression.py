@@ -3,7 +3,6 @@
 
 import random
 import torch
-import matplotlib.pyplot as plt
 
 # 构造一个数据集
 def synthetic_data(w, b, num_examples):
