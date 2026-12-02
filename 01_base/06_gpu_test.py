@@ -1,5 +1,5 @@
 #--coding:utf-8--
-# 卷积神经网络
+# GPU测试
 
 import torch
 from torch import nn
