@@ -353,7 +353,7 @@ y = torch.tensor([2, 2, 2, 2])
 x + y, x - y, x * y, x / y, x ** y   # 加、减、乘、除、幂，均为逐元素
 ```
 
-这五种运算都是**按元素（element-wise）**进行的，形状相同即可直接算。此外还有 `torch.exp`、`torch.log`、`torch.abs` 等一元运算。
+这五种运算都是**按元素**（element-wise）进行的，形状相同即可直接算。此外还有 `torch.exp`、`torch.log`、`torch.abs` 等一元运算。
 
 ## 3.3 拼接、比较与求和
 
