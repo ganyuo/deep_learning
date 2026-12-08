@@ -65,7 +65,7 @@ def train(net, train_iter, test_iter, num_epochs, lr, device=None):
 
 # 定义AlexNet模型
 # 输入为 1×224×224 的单通道灰度图，各层输出尺寸如下
-alexnet = nn.Sequential(
+net = nn.Sequential(
     # 第1个卷积块：11×11 大卷积核捕捉大范围特征，步长 4 把尺寸快速压小
     nn.Conv2d(1, 96, kernel_size=11, stride=4, padding=1),      # 224 -> 54
     nn.ReLU(),
@@ -98,12 +98,12 @@ if __name__ == '__main__':
 
     x = torch.rand(size=(1, 1, 224, 224))
     # 输出各层shape
-    for layer in alexnet:
+    for layer in net:
         x = layer(x)
         print(layer.__class__.__name__, 'output shape:\t', x.shape)
 
     # 读取数据集
-    # AlexNet 需要 224×224 的输入，因此在 ToTensor 之前先把图片缩放到该尺寸
+    # 需要 224×224 的输入，因此在 ToTensor 之前先把图片缩放到该尺寸
     trans = torchvision.transforms.Compose([
         torchvision.transforms.Resize((224, 224)),
         torchvision.transforms.ToTensor()
@@ -116,12 +116,12 @@ if __name__ == '__main__':
     print(mnist_train[0][0].shape, mnist_train[0][1])
 
     # 初始化数据迭代器
-    batch_size = 256
+    batch_size = 125
     train_iter = torch.utils.data.DataLoader(mnist_train, batch_size, shuffle=True, num_workers=4)
     test_iter = torch.utils.data.DataLoader(mnist_test, batch_size, shuffle=False, num_workers=4)
 
     # 初始化模型参数，卷积层和全连接层的权重使用xavier初始化，偏置初始化为0
-    for layer in alexnet:
+    for layer in net:
         if isinstance(layer, nn.Conv2d) or isinstance(layer, nn.Linear):
             nn.init.xavier_uniform_(layer.weight)
             nn.init.zeros_(layer.bias)
@@ -129,4 +129,4 @@ if __name__ == '__main__':
     lr = 0.05
     num_epochs = 10
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-    train(alexnet, train_iter, test_iter, num_epochs, lr, device)
+    train(net, train_iter, test_iter, num_epochs, lr, device)
