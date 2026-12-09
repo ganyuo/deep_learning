@@ -4,6 +4,7 @@
 import torch
 import torchvision
 from torch import nn
+from tqdm import tqdm
 
 # 计算在指定设备上模型的准确率
 def evaluate_accuracy(data_iter, net, device=None):
@@ -46,7 +47,10 @@ def train(net, train_iter, test_iter, num_epochs, lr, device=None):
         train_loss = torch.zeros((), dtype=torch.float32, device=device)
         train_acc = torch.zeros((), dtype=torch.float32, device=device)
         train_total = 0
-        for x, y in train_iter:
+        # 用 tqdm 包装批次迭代器显示进度条；desc 显示轮次，leave=False 使每轮结束后清除旧进度条
+        pbar = tqdm(train_iter, desc=f'epoch {epoch + 1}/{num_epochs}',
+                    leave=False, disable=None)
+        for x, y in pbar:
             x = x.to(device)
             y = y.to(device)
             optimizer.zero_grad()
@@ -54,9 +58,14 @@ def train(net, train_iter, test_iter, num_epochs, lr, device=None):
             l = loss(y_hat, y)
             l.backward()
             optimizer.step()
-            train_loss += l
+            # l 是本批次的平均损失，乘以批内样本数后才能按样本数加权求平均
+            train_loss += l * y.shape[0]
             train_acc += (y_hat.argmax(dim=1) == y).sum()
             train_total += y.shape[0]
+            # 进度条右侧实时显示当前累计的 loss 和 acc
+            pbar.set_postfix(loss=f'{train_loss.cpu().item() / train_total:.4f}',
+                             acc=f'{train_acc.cpu().item() / train_total:.3f}')
+        pbar.close()
         test_acc = evaluate_accuracy(test_iter, net)
         print(f'epoch {epoch + 1},'
               f'loss {train_loss.cpu().item() / train_total:.4f}, '
@@ -108,7 +117,7 @@ if __name__ == '__main__':
     print(mnist_train[0][0].shape, mnist_train[0][1])
 
     # 初始化数据迭代器
-    batch_size = 125
+    batch_size = 128
     train_iter = torch.utils.data.DataLoader(mnist_train, batch_size, shuffle=True, num_workers=4)
     test_iter = torch.utils.data.DataLoader(mnist_test, batch_size, shuffle=False, num_workers=4)
 
