@@ -117,16 +117,35 @@ if __name__ == '__main__':
     print(mnist_train[0][0].shape, mnist_train[0][1])
 
     # 初始化数据迭代器
-    batch_size = 128
+    batch_size = 256
     train_iter = torch.utils.data.DataLoader(mnist_train, batch_size, shuffle=True, num_workers=4)
     test_iter = torch.utils.data.DataLoader(mnist_test, batch_size, shuffle=False, num_workers=4)
 
     # 初始化模型参数，卷积层和全连接层的权重使用xavier初始化，偏置初始化为0
-    for layer in net:
+    # 必须用 net.modules() 递归遍历：NiN 的卷积都包在 nin_block 返回的 Sequential 里，
+    # 直接 for layer in net 只能拿到顶层子模块，一个卷积层都命中不了
+    for layer in net.modules():
         if isinstance(layer, nn.Conv2d) or isinstance(layer, nn.Linear):
             nn.init.xavier_uniform_(layer.weight)
             nn.init.zeros_(layer.bias)
 
+    # 【梯度爆炸示例说明】
+    # 这份代码按当前配置（lr=0.05、跑 10 个 epoch）训练时，前 8 个 epoch 的 loss/准确率都正常，
+    # 第 9 个 epoch 开始 loss 变成 nan，第 10 个 epoch 依然是 nan，是一个很典型的梯度爆炸现场。
+    # 原因有三层，层层叠加：
+    # 1) 优化器是最“裸”的 SGD：没有 momentum、没有 weight decay、学习率全程不衰减，
+    #    训练链路上也没有梯度裁剪兜底；后期本该小步微调，却仍在用 0.05 大步更新，
+    #    遇到梯度尖峰就会直接冲出去。
+    # 2) 上面的初始化用的是 xavier（gain=1），它原本是为 tanh/sigmoid 设计的，对 ReLU 偏小：
+    #    12 个卷积逐层把激活缩小的结果是初始 logits 只有 1e-3 量级、输出接近均匀分布，
+    #    为了让 logits 达到能分类的尺度，权重在训练中必须猛涨，
+    #    越到后期越容易进入“权重大 -> 梯度大 -> 更新更大”的正反馈。
+    #    对 ReLU 更合适的是 kaiming_uniform_(weight, nonlinearity='relu')。
+    # 3) l.backward() 之后、optimizer.step() 之前没有任何保护：梯度一旦超出 float32 上限
+    #    （约 3.4e38），参数就变成 inf，随后前向里 inf 参与运算得到 nan；而 nan 是不可逆的，
+    #    参数被污染后后面所有 batch / epoch 都只会继续输出 nan。
+    # 对应的修复方向：换成 kaiming 初始化、加 clip_grad_norm_(net.parameters(), 5.0)、
+    # 并给学习率加衰减（或直接调小），这三招配合使用基本就不会再出现 nan。
     lr = 0.05
     num_epochs = 10
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')

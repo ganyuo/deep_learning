@@ -129,7 +129,9 @@ if __name__ == '__main__':
     test_iter = torch.utils.data.DataLoader(mnist_test, batch_size, shuffle=False, num_workers=4)
 
     # 初始化模型参数，卷积层和全连接层的权重使用xavier初始化，偏置初始化为0
-    for layer in net:
+    # 必须用 net.modules() 递归遍历：VGG 的卷积都包在 vgg_block 返回的 Sequential 里，
+    # 直接 for layer in net 只能拿到顶层子模块，卷积层会被漏掉
+    for layer in net.modules():
         if isinstance(layer, nn.Conv2d) or isinstance(layer, nn.Linear):
             nn.init.xavier_uniform_(layer.weight)
             nn.init.zeros_(layer.bias)
