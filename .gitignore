@@ -3,3 +3,4 @@ d2l_zh
 data/*
 !data/house_tiny.csv
 __pycache__
+temp
