@@ -9,7 +9,7 @@ from tqdm import tqdm
 # 计算在指定设备上模型的准确率
 def evaluate_accuracy(data_iter, net, device=None):
     if isinstance(net, torch.nn.Module):
-        net.eval()  # 评估模式, 这会关闭dropout
+        net.eval()  # 评估模式
         if device is None:
             device = next(iter(net.parameters())).device
         else:
@@ -34,7 +34,6 @@ def evaluate_accuracy(data_iter, net, device=None):
 # 训练模型
 def train(net, train_iter, test_iter, num_epochs, lr, device=None):
     if isinstance(net, torch.nn.Module):
-        net.eval()  # 评估模式, 这会关闭dropout
         if device is None:
             device = next(iter(net.parameters())).device
         else:
@@ -72,10 +71,10 @@ def train(net, train_iter, test_iter, num_epochs, lr, device=None):
               f'train acc {train_acc.cpu().item() / train_total:.3f}, '
               f'test acc {test_acc:.3f}')
 
-def batch_norm(x, gamma, beta, moving_mean, moving_var, eps=1e-5, momentum=0.9):
-    if not torch.is_grad_enabled():
+def batch_norm(x, gamma, beta, moving_mean, moving_var, is_training, eps=1e-5, momentum=0.9):
+    if not is_training: # 推理阶段: 用滑动平均统计量, 不更新
         x_hat = (x - moving_mean) / torch.sqrt(moving_var + eps)
-    else:
+    else: # 训练阶段: 用当前 batch 的统计量, 并更新滑动平均
         assert len(x.shape) in (2, 4)
         if len(x.shape) == 2:
             mean = x.mean(dim=0)
@@ -96,8 +95,8 @@ class Batch_Norm(nn.Module):
         shape = (1, num_features, 1, 1)
         if num_dims == 2:
             shape = (1, num_features)
-        self.gamma = nn.Parameter(torch.ones(num_features))
-        self.beta = nn.Parameter(torch.zeros(num_features))
+        self.gamma = nn.Parameter(torch.ones(shape))
+        self.beta = nn.Parameter(torch.zeros(shape))
         self.moving_mean = torch.zeros(shape)
         self.moving_var = torch.ones(shape)
 
@@ -106,25 +105,85 @@ class Batch_Norm(nn.Module):
             self.moving_mean = self.moving_mean.to(x.device)
             self.moving_var = self.moving_var.to(x.device)
         y, self.moving_mean, self.moving_var = batch_norm(
-            x, self.gamma, self.beta, self.moving_mean, self.moving_var)
+            x, self.gamma, self.beta, self.moving_mean, self.moving_var,
+            is_training=self.training)
         return y
 
-# 在LeNet上添加Batch_Norm层
-lenet = nn.Sequential(
+# # 在LeNet上添加Batch_Norm层
+# net = nn.Sequential(
+#     nn.Conv2d(1, 6, kernel_size=5, padding=2),
+#     Batch_Norm(6, num_dims=4),
+#     nn.Sigmoid(),
+#     nn.AvgPool2d(kernel_size=2, stride=2),
+#     nn.Conv2d(6, 16, kernel_size=5),
+#     Batch_Norm(16, num_dims=4),
+#     nn.Sigmoid(),
+#     nn.AvgPool2d(kernel_size=2, stride=2),
+#     nn.Flatten(),
+#     nn.Linear(16 * 5 * 5, 120),
+#     Batch_Norm(120, num_dims=2),
+#     nn.Sigmoid(),
+#     nn.Linear(120, 84),
+#     Batch_Norm(84, num_dims=2),
+#     nn.Sigmoid(),
+#     nn.Linear(84, 10)
+# )
+
+# 使用pytorch的BatchNorm层
+net = nn.Sequential(
     nn.Conv2d(1, 6, kernel_size=5, padding=2),
-    Batch_Norm(6, num_dims=4),
+    nn.BatchNorm2d(6),
     nn.Sigmoid(),
     nn.AvgPool2d(kernel_size=2, stride=2),
     nn.Conv2d(6, 16, kernel_size=5),
-    Batch_Norm(16, num_dims=4),
+    nn.BatchNorm2d(16),
     nn.Sigmoid(),
     nn.AvgPool2d(kernel_size=2, stride=2),
     nn.Flatten(),
     nn.Linear(16 * 5 * 5, 120),
-    Batch_Norm(120, num_dims=2),
+    nn.BatchNorm1d(120),
     nn.Sigmoid(),
     nn.Linear(120, 84),
-    Batch_Norm(84, num_dims=2),
+    nn.BatchNorm1d(84),
     nn.Sigmoid(),
     nn.Linear(84, 10)
 )
+
+if __name__ == '__main__':
+
+    x = torch.rand(size=(1, 1, 28, 28))
+    # 输出各层shape：切到 eval 模式，让 BN 用滑动统计量且不更新它
+    net.eval()
+    with torch.no_grad():
+        for layer in net:
+            x = layer(x)
+            print(layer.__class__.__name__, 'output shape:\t', x.shape)
+    net.train()  # 恢复训练模式
+
+    # 读取数据集
+    trans = torchvision.transforms.Compose([
+        torchvision.transforms.Resize((28, 28)),
+        torchvision.transforms.ToTensor()
+    ])
+    mnist_train = torchvision.datasets.FashionMNIST(
+        root="data", train=True, transform=trans, download=True)
+    mnist_test = torchvision.datasets.FashionMNIST(
+        root="data", train=False, transform=trans, download=True)
+    print(len(mnist_train), len(mnist_test))
+    print(mnist_train[0][0].shape, mnist_train[0][1])
+
+    # 初始化数据迭代器
+    batch_size = 256
+    train_iter = torch.utils.data.DataLoader(mnist_train, batch_size, shuffle=True, num_workers=4)
+    test_iter = torch.utils.data.DataLoader(mnist_test, batch_size, shuffle=False, num_workers=4)
+
+    # 初始化模型参数，卷积层和全连接层的权重使用xavier初始化，偏置初始化为0
+    for layer in net:
+        if isinstance(layer, nn.Conv2d) or isinstance(layer, nn.Linear):
+            nn.init.xavier_uniform_(layer.weight)
+            nn.init.zeros_(layer.bias)
+
+    lr = 0.9
+    num_epochs = 20
+    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+    train(net, train_iter, test_iter, num_epochs, lr, device)
