@@ -72,13 +72,8 @@ def train(net, train_iter, test_iter, num_epochs, lr, device=None):
               f'train acc {train_acc.cpu().item() / train_total:.3f}, '
               f'test acc {test_acc:.3f}')
 
-class Reshape(nn.Module):
-    def forward(self, x):
-        return x.view(-1, 1, 28, 28)
-
 # 定义LeNet模型
 lenet = nn.Sequential(
-    Reshape(),
     nn.Conv2d(1, 6, kernel_size=5, padding=2),
     nn.Sigmoid(),
     nn.AvgPool2d(kernel_size=2, stride=2),
@@ -95,14 +90,17 @@ lenet = nn.Sequential(
 
 if __name__ == '__main__':
 
-    x = torch.rand(size=(28, 28))
+    x = torch.rand(size=(1, 1, 28, 28))
     # 输出各层shape
     for layer in lenet:
         x = layer(x)
         print(layer.__class__.__name__, 'output shape:\t', x.shape)
 
     # 读取数据集
-    trans = torchvision.transforms.ToTensor()
+    trans = torchvision.transforms.Compose([
+        torchvision.transforms.Resize((28, 28)),
+        torchvision.transforms.ToTensor()
+    ])
     mnist_train = torchvision.datasets.FashionMNIST(
         root="data", train=True, transform=trans, download=True)
     mnist_test = torchvision.datasets.FashionMNIST(
