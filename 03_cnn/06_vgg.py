@@ -9,7 +9,7 @@ from tqdm import tqdm
 # 计算在指定设备上模型的准确率
 def evaluate_accuracy(data_iter, net, device=None):
     if isinstance(net, torch.nn.Module):
-        net.eval()  # 评估模式, 这会关闭dropout
+        net.eval()  # 评估模式
         if device is None:
             device = next(iter(net.parameters())).device
         else:
@@ -34,7 +34,7 @@ def evaluate_accuracy(data_iter, net, device=None):
 # 训练模型
 def train(net, train_iter, test_iter, num_epochs, lr, device=None):
     if isinstance(net, torch.nn.Module):
-        net.eval()  # 评估模式, 这会关闭dropout
+        net.eval()  # 评估模式
         if device is None:
             device = next(iter(net.parameters())).device
         else:

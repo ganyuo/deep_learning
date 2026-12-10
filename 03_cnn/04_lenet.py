@@ -9,7 +9,7 @@ from tqdm import tqdm
 # 计算在指定设备上模型的准确率
 def evaluate_accuracy(data_iter, net, device=None):
     if isinstance(net, torch.nn.Module):
-        net.eval()  # 评估模式, 这会关闭dropout
+        net.eval()  # 评估模式
         if device is None:
             device = next(iter(net.parameters())).device
         else:
@@ -34,7 +34,7 @@ def evaluate_accuracy(data_iter, net, device=None):
 # 训练模型
 def train(net, train_iter, test_iter, num_epochs, lr, device=None):
     if isinstance(net, torch.nn.Module):
-        net.eval()  # 评估模式, 这会关闭dropout
+        net.eval()  # 评估模式
         if device is None:
             device = next(iter(net.parameters())).device
         else:
@@ -72,13 +72,8 @@ def train(net, train_iter, test_iter, num_epochs, lr, device=None):
               f'train acc {train_acc.cpu().item() / train_total:.3f}, '
               f'test acc {test_acc:.3f}')
 
-class Reshape(nn.Module):
-    def forward(self, x):
-        return x.view(-1, 1, 28, 28)
-
 # 定义LeNet模型
-lenet = nn.Sequential(
-    Reshape(),
+net = nn.Sequential(
     nn.Conv2d(1, 6, kernel_size=5, padding=2),
     nn.Sigmoid(),
     nn.AvgPool2d(kernel_size=2, stride=2),
@@ -95,14 +90,17 @@ lenet = nn.Sequential(
 
 if __name__ == '__main__':
 
-    x = torch.rand(size=(28, 28))
+    x = torch.rand(size=(1, 1, 28, 28))
     # 输出各层shape
-    for layer in lenet:
+    for layer in net:
         x = layer(x)
         print(layer.__class__.__name__, 'output shape:\t', x.shape)
 
     # 读取数据集
-    trans = torchvision.transforms.ToTensor()
+    trans = torchvision.transforms.Compose([
+        torchvision.transforms.Resize((28, 28)),
+        torchvision.transforms.ToTensor()
+    ])
     mnist_train = torchvision.datasets.FashionMNIST(
         root="data", train=True, transform=trans, download=True)
     mnist_test = torchvision.datasets.FashionMNIST(
@@ -116,7 +114,7 @@ if __name__ == '__main__':
     test_iter = torch.utils.data.DataLoader(mnist_test, batch_size, shuffle=False, num_workers=4)
 
     # 初始化模型参数，卷积层和全连接层的权重使用xavier初始化，偏置初始化为0
-    for layer in lenet:
+    for layer in net:
         if isinstance(layer, nn.Conv2d) or isinstance(layer, nn.Linear):
             nn.init.xavier_uniform_(layer.weight)
             nn.init.zeros_(layer.bias)
@@ -124,4 +122,4 @@ if __name__ == '__main__':
     lr = 0.9
     num_epochs = 20
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-    train(lenet, train_iter, test_iter, num_epochs, lr, device)
+    train(net, train_iter, test_iter, num_epochs, lr, device)
