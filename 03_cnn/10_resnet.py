@@ -99,7 +99,7 @@ class Residual(nn.Module):
         if self.conv3:
             x = self.conv3(x)
         y += x
-        return nn.functional.rule(y)
+        return nn.functional.relu(y)
 
 # 使用pytorch实现resnet
 net = nn.Sequential(
@@ -115,7 +115,7 @@ net = nn.Sequential(
     Residual(256, 256, use_1x1conv=False, strides=1),
     Residual(256, 512, use_1x1conv=True, strides=2),
     Residual(512, 512, use_1x1conv=False, strides=1),
-    nn.AdaptiveAvgPool2D(1, 1),
+    nn.AdaptiveAvgPool2d((1, 1)),
     nn.Flatten(),
     nn.Linear(512, 10)
 )
@@ -149,12 +149,12 @@ if __name__ == '__main__':
     test_iter = torch.utils.data.DataLoader(mnist_test, batch_size, shuffle=False, num_workers=4)
 
     # 初始化模型参数，卷积层和全连接层的权重使用xavier初始化，偏置初始化为0
-    for layer in net:
+    for layer in net.modules():
         if isinstance(layer, nn.Conv2d) or isinstance(layer, nn.Linear):
             nn.init.xavier_uniform_(layer.weight)
             nn.init.zeros_(layer.bias)
 
-    lr = 0.9
-    num_epochs = 20
+    lr = 0.1
+    num_epochs = 10
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     train(net, train_iter, test_iter, num_epochs, lr, device)

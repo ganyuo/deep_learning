@@ -178,7 +178,7 @@ if __name__ == '__main__':
     test_iter = torch.utils.data.DataLoader(mnist_test, batch_size, shuffle=False, num_workers=4)
 
     # 初始化模型参数，卷积层和全连接层的权重使用xavier初始化，偏置初始化为0
-    for layer in net:
+    for layer in net.modules():
         if isinstance(layer, nn.Conv2d) or isinstance(layer, nn.Linear):
             nn.init.xavier_uniform_(layer.weight)
             nn.init.zeros_(layer.bias)
