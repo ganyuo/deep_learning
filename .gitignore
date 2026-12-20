@@ -4,3 +4,4 @@ data/*
 !data/house_tiny.csv
 __pycache__
 temp
+models
