@@ -3,7 +3,7 @@
 
 import torch
 from torch import nn
-from utils import utils
+import utils
 
 if __name__ == '__main__':
     # 测试utils.py中的try_gpu和try_all_gpus函数
