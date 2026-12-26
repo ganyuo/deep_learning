@@ -1,7 +1,6 @@
 
 d2l_zh
-data/*
-!data/house_tiny.csv
+data/FashionMNIST
 __pycache__
 temp
 models
